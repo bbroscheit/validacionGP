@@ -49,7 +49,7 @@ export default function VentasPorCont() {
 
   return (
     <div>
-      <h1 className="text-xl font-semibold mb-4">Ventas por Cont (Punta Alta)</h1>
+      <h1 className="text-xl font-semibold mb-4">Ventas por Cont (Punta Alta y zona)</h1>
 
       <form onSubmit={buscar} className="flex flex-wrap gap-3 items-end mb-6">
         <div>
@@ -80,7 +80,7 @@ export default function VentasPorCont() {
       {data && (
         <div className="border border-[var(--color-border)] rounded-lg overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-border)] bg-gray-50">
-            <h2 className="font-semibold">Ventas por Cont (Punta Alta)</h2>
+            <h2 className="font-semibold">Ventas por Cont (Punta Alta y zona)</h2>
             <button
               onClick={() => exportToExcelMultiHoja(
                 [
