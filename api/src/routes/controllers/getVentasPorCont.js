@@ -20,7 +20,7 @@ const MAX_ROWS = 100000;
 // Estas localidades llegan escritas de formas muy distintas en ADDRESS1
 // (mayúsculas/minúsculas, espacios de más, con o sin acento), así que se comparan
 // normalizadas (sin espacios, sin acentos, en minúsculas) en vez de con un LIKE exacto.
-const LOCALIDADES_INCLUIDAS = ['punta alta', 'puerto rosales', 'puerto belgrano', 'pago chico', 'oiltanking'];
+const LOCALIDADES_INCLUIDAS = ['punta alta', 'puerto rosales', 'puerto belgrano', 'pago chico', 'oiltanking', 'terminal maritima'];
 
 const normalizar = (str) =>
   (str || '')
