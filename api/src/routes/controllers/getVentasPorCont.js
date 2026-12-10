@@ -110,16 +110,19 @@ const getVentasPorCont = async ({ fechaDesde, fechaHasta, soloConP = true, empre
   const agrupado = new Map();
   basePuntaAlta.forEach((row) => {
     if (!agrupado.has(row.Cont)) {
-      agrupado.set(row.Cont, { Cont: row.Cont, CantidadComprobantes: 0, Neto: 0, Impuestos: 0, Total: 0 });
+      agrupado.set(row.Cont, { Cont: row.Cont, clientes: new Set(), CantidadComprobantes: 0, Neto: 0, Impuestos: 0, Total: 0 });
     }
     const grupo = agrupado.get(row.Cont);
+    if (row.NombreCliente) grupo.clientes.add(row.NombreCliente);
     grupo.CantidadComprobantes += 1;
     grupo.Neto += row.Neto;
     grupo.Impuestos += row.Impuestos;
     grupo.Total += row.Total;
   });
 
-  const rows = [...agrupado.values()].sort((a, b) => a.Cont.localeCompare(b.Cont));
+  const rows = [...agrupado.values()]
+    .map(({ clientes, ...grupo }) => ({ ...grupo, NombreCliente: [...clientes].sort().join(', ') }))
+    .sort((a, b) => a.Cont.localeCompare(b.Cont));
 
   const totalComprobantes = rows.reduce((acc, row) => acc + row.CantidadComprobantes, 0);
   const totalNeto = rows.reduce((acc, row) => acc + row.Neto, 0);
@@ -132,7 +135,7 @@ const getVentasPorCont = async ({ fechaDesde, fechaHasta, soloConP = true, empre
     base: basePuntaAlta,
     baseColumns: ['Cont', 'Localidad', 'Comprobante', 'DOCDATE', 'Cliente', 'NombreCliente', 'Editado', 'Neto', 'Impuestos', 'Total'],
     rows,
-    columns: ['Cont', 'CantidadComprobantes', 'Neto', 'Impuestos', 'Total'],
+    columns: ['Cont', 'NombreCliente', 'CantidadComprobantes', 'Neto', 'Impuestos', 'Total'],
     totalComprobantes,
     totalNeto,
     totalImpuestos,

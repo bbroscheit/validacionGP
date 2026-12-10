@@ -100,6 +100,7 @@ export default function VentasPorCont() {
               <thead>
                 <tr className="bg-gray-50">
                   <th className="px-4 py-2 text-left font-medium text-gray-600 border-b border-[var(--color-border)]">Cont</th>
+                  <th className="px-4 py-2 text-left font-medium text-gray-600 border-b border-[var(--color-border)]">Cliente</th>
                   <th className="px-4 py-2 text-right font-medium text-gray-600 border-b border-[var(--color-border)]">Comprobantes</th>
                   <th className="px-4 py-2 text-right font-medium text-gray-600 border-b border-[var(--color-border)]">Neto</th>
                   <th className="px-4 py-2 text-right font-medium text-gray-600 border-b border-[var(--color-border)]">Impuestos</th>
@@ -114,6 +115,7 @@ export default function VentasPorCont() {
                     className={`cursor-pointer hover:bg-blue-50 ${i % 2 ? "" : "bg-gray-50/60"}`}
                   >
                     <td className="px-4 py-2 border-b border-[var(--color-border)] text-blue-700 underline">{row.Cont}</td>
+                    <td className="px-4 py-2 border-b border-[var(--color-border)]">{row.NombreCliente}</td>
                     <td className="px-4 py-2 text-right border-b border-[var(--color-border)] tabular-nums">{formatEntero(row.CantidadComprobantes)}</td>
                     <td className="px-4 py-2 text-right border-b border-[var(--color-border)] tabular-nums">{formatMonto(row.Neto)}</td>
                     <td className="px-4 py-2 text-right border-b border-[var(--color-border)] tabular-nums">{formatMonto(row.Impuestos)}</td>
@@ -123,7 +125,7 @@ export default function VentasPorCont() {
               </tbody>
               <tfoot>
                 <tr className="bg-gray-100 font-semibold">
-                  <td className="px-4 py-2 border-t-2 border-[var(--color-border)]">Total general</td>
+                  <td colSpan={2} className="px-4 py-2 border-t-2 border-[var(--color-border)]">Total general</td>
                   <td className="px-4 py-2 text-right border-t-2 border-[var(--color-border)] tabular-nums">{formatEntero(data.totalComprobantes)}</td>
                   <td className="px-4 py-2 text-right border-t-2 border-[var(--color-border)] tabular-nums">{formatMonto(data.totalNeto)}</td>
                   <td className="px-4 py-2 text-right border-t-2 border-[var(--color-border)] tabular-nums">{formatMonto(data.totalImpuestos)}</td>
