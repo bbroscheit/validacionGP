@@ -6,6 +6,7 @@ const getGastos = require('./controllers/getGastos.js');
 const getOpb = require('./controllers/getOpb.js');
 const getVentasPorSucursal = require('./controllers/getVentasPorSucursal.js');
 const getVentasPorProvincia = require('./controllers/getVentasPorProvincia.js');
+const getVentasPorCont = require('./controllers/getVentasPorCont.js');
 const getVentasPorSucursalCuenta = require('./controllers/getVentasPorSucursalCuenta.js');
 const getAsientoVentas = require('./controllers/getAsientoVentas.js');
 const getSucursalesVentas = require('./controllers/getSucursalesVentas.js');
@@ -116,6 +117,22 @@ validacionRouter.get('/reportes/ventas-por-provincia', bloquearSiRestringido, as
     res.status(200).json(data);
   } catch (e) {
     console.log('error en /reportes/ventas-por-provincia', e.message);
+    res.status(500).json({ state: 'error', message: e.message });
+  }
+});
+
+// Reporte - Ventas por Cont: SOP30200 agrupado por ADDRESS1 (dirección de obra/entrega
+// cargada en el pedido - no la dirección fiscal del cliente, ver getVentasPorCont.js).
+// No existe para sist2 (igual que ventas-por-provincia).
+// Bloqueado para usuarios restringidos: mismo motivo que ventas-por-provincia, una misma
+// dirección de obra no está atada a una sola sucursal de forma confiable.
+validacionRouter.get('/reportes/ventas-por-cont', bloquearSiRestringido, async (req, res) => {
+  try {
+    const { fechaDesde, fechaHasta, soloConP } = req.query;
+    const data = await getVentasPorCont({ fechaDesde, fechaHasta, soloConP, empresa: resolverEmpresa(req) });
+    res.status(200).json(data);
+  } catch (e) {
+    console.log('error en /reportes/ventas-por-cont', e.message);
     res.status(500).json({ state: 'error', message: e.message });
   }
 });

@@ -1,0 +1,127 @@
+const { getGpPoolEcobahia, getGpPoolEcosistemas, getGpPoolEcoportatiles, getGpPoolBaxpa, getGpPoolCylius, getGpPoolChile, getGpPoolBasani, sql } = require('../../config/gpPool');
+const { getOverridesMap } = require('../../services/clasificacionOverrides');
+const { esNotaCreditoSist2 } = require('../../services/sist2Ventas');
+
+const POOLS = { ecobahia: getGpPoolEcobahia, ecosistemas: getGpPoolEcosistemas, ecoportatiles: getGpPoolEcoportatiles, baxpa: getGpPoolBaxpa, cylius: getGpPoolCylius, chile: getGpPoolChile, basani: getGpPoolBasani };
+
+// Reporte - Ventas por Cont: igual que Ventas por sucursal/provincia, pero agrupa
+// SOP30200 por H.ADDRESS1 en vez de PHONE3/STATE. "Cont" no es la dirección fiscal del
+// cliente (verificado contra PRD08 real: sobre 500 facturas recientes, 0% coincide con
+// la dirección "FISCAL" de RM00102) - es la dirección de obra/entrega cargada en cada
+// pedido, que en la mayoría de los casos (72% de la muestra) es un texto libre distinto
+// por comprobante, y el resto suele repetir la dirección "DOMICILIO" del cliente.
+// Mismo signo invertido en notas de crédito (H.SOPTYPE = 4) y mismo criterio de
+// Neto/Impuestos/Total que el resto de los reportes de Ventas - ver getVentasPorSucursal.js.
+const SIN_DIRECCION = 'En Blanco';
+const MAX_ROWS = 100000;
+
+const getVentasPorCont = async ({ fechaDesde, fechaHasta, soloConP = true, empresa = 'ecobahia' }) => {
+  if (!fechaDesde || !fechaHasta) {
+    throw new Error('fechaDesde y fechaHasta son requeridos');
+  }
+
+  const getPool = POOLS[empresa];
+  if (!getPool) throw new Error(`Empresa desconocida: "${empresa}"`);
+  const pool = await getPool();
+  const soloConPBool = soloConP === false || soloConP === 'false' ? false : true;
+  // Basani (PRD01): facturas de exportación (DOCID "FV E"/"NC E"/"ND E") no llevan la
+  // "P" de comprobante fiscal porque no pasan por ARCA - ver detalle en getVentas.js.
+  const condicionExportBasani = empresa === 'basani' ? " OR H.SOPNUMBE LIKE '__ E%'" : '';
+
+  const bindFilters = (request) => {
+    request.input('fechaDesde', sql.DateTime, new Date(fechaDesde));
+    request.input('fechaHasta', sql.DateTime, new Date(fechaHasta));
+    request.input('soloConP', sql.Bit, soloConPBool);
+    return request;
+  };
+
+  const countRequest = bindFilters(pool.request());
+  const count = await countRequest.query(`
+    SELECT COUNT(*) AS total
+    FROM SOP30200 AS H
+    WHERE
+      H.DOCDATE >= @fechaDesde
+      AND H.DOCDATE <= @fechaHasta
+      AND (@soloConP = 0 OR H.SOPNUMBE LIKE '%P%'${condicionExportBasani})
+      AND ISNULL(H.VOIDSTTS, 0) = 0 -- excluye comprobantes anulados en GP (no son ventas reales)
+  `);
+  const totalCount = count.recordset[0].total;
+
+  const [detalle, overridesMap] = await Promise.all([
+    bindFilters(pool.request()).query(`
+      SELECT TOP (${MAX_ROWS})
+        NULLIF(LTRIM(RTRIM(H.ADDRESS1)), '') AS ADDRESS1,
+        NULLIF(LTRIM(RTRIM(H.CITY)), '') AS CITY,
+        LTRIM(RTRIM(H.SOPNUMBE)) AS Comprobante,
+        H.SOPTYPE,
+        H.DOCDATE,
+        LTRIM(RTRIM(H.CUSTNMBR)) AS Cliente,
+        LTRIM(RTRIM(C.CUSTNAME)) AS NombreCliente,
+        ISNULL(H.SUBTOTAL, 0) AS SUBTOTAL,
+        ISNULL(H.TAXAMNT, 0) AS TAXAMNT,
+        ISNULL(H.BCKTXAMT, 0) AS BCKTXAMT
+      FROM SOP30200 AS H
+      LEFT JOIN RM00101 AS C ON C.CUSTNMBR = H.CUSTNMBR
+      WHERE
+        H.DOCDATE >= @fechaDesde
+        AND H.DOCDATE <= @fechaHasta
+        AND (@soloConP = 0 OR H.SOPNUMBE LIKE '%P%'${condicionExportBasani})
+        AND ISNULL(H.VOIDSTTS, 0) = 0
+      ORDER BY H.DOCDATE ASC
+    `),
+    getOverridesMap({ empresa, tipo: 'cont' }),
+  ]);
+
+  const base = detalle.recordset.map((row) => {
+    const signo = esNotaCreditoSist2(row.SOPTYPE) ? -1 : 1;
+    const neto = signo * (row.SUBTOTAL - row.BCKTXAMT);
+    const impuestos = signo * (row.TAXAMNT + row.BCKTXAMT);
+    const override = overridesMap.get(row.Comprobante);
+    return {
+      Cont: override || row.ADDRESS1 || SIN_DIRECCION,
+      Localidad: row.CITY || '',
+      Comprobante: row.Comprobante,
+      DOCDATE: row.DOCDATE,
+      Cliente: row.Cliente,
+      NombreCliente: row.NombreCliente,
+      Editado: !!override,
+      Neto: neto,
+      Impuestos: impuestos,
+      Total: neto + impuestos,
+    };
+  });
+
+  const agrupado = new Map();
+  base.forEach((row) => {
+    if (!agrupado.has(row.Cont)) {
+      agrupado.set(row.Cont, { Cont: row.Cont, CantidadComprobantes: 0, Neto: 0, Impuestos: 0, Total: 0 });
+    }
+    const grupo = agrupado.get(row.Cont);
+    grupo.CantidadComprobantes += 1;
+    grupo.Neto += row.Neto;
+    grupo.Impuestos += row.Impuestos;
+    grupo.Total += row.Total;
+  });
+
+  const rows = [...agrupado.values()].sort((a, b) => a.Cont.localeCompare(b.Cont));
+
+  const totalComprobantes = rows.reduce((acc, row) => acc + row.CantidadComprobantes, 0);
+  const totalNeto = rows.reduce((acc, row) => acc + row.Neto, 0);
+  const totalImpuestos = rows.reduce((acc, row) => acc + row.Impuestos, 0);
+  const totalGeneral = totalNeto + totalImpuestos;
+
+  return {
+    totalCount,
+    truncated: totalCount > MAX_ROWS,
+    base,
+    baseColumns: ['Cont', 'Localidad', 'Comprobante', 'DOCDATE', 'Cliente', 'NombreCliente', 'Editado', 'Neto', 'Impuestos', 'Total'],
+    rows,
+    columns: ['Cont', 'CantidadComprobantes', 'Neto', 'Impuestos', 'Total'],
+    totalComprobantes,
+    totalNeto,
+    totalImpuestos,
+    totalGeneral,
+  };
+};
+
+module.exports = getVentasPorCont;
