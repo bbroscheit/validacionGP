@@ -12,8 +12,22 @@ const POOLS = { ecobahia: getGpPoolEcobahia, ecosistemas: getGpPoolEcosistemas, 
 // por comprobante, y el resto suele repetir la dirección "DOMICILIO" del cliente.
 // Mismo signo invertido en notas de crédito (H.SOPTYPE = 4) y mismo criterio de
 // Neto/Impuestos/Total que el resto de los reportes de Ventas - ver getVentasPorSucursal.js.
+// Filtra solo los comprobantes cuyo Cont sea "Punta Alta" (ver esPuntaAlta más abajo).
 const SIN_DIRECCION = 'En Blanco';
 const MAX_ROWS = 100000;
+
+// "Punta Alta" llega escrito de formas muy distintas en ADDRESS1 (mayúsculas/minúsculas,
+// espacios de más, con o sin acento), así que se compara normalizado (sin espacios,
+// sin acentos, en minúsculas) en vez de con un LIKE exacto.
+const normalizar = (str) =>
+  (str || '')
+    .toString()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+
+const esPuntaAlta = (cont) => normalizar(cont).includes('puntaalta');
 
 const getVentasPorCont = async ({ fechaDesde, fechaHasta, soloConP = true, empresa = 'ecobahia' }) => {
   if (!fechaDesde || !fechaHasta) {
@@ -91,8 +105,10 @@ const getVentasPorCont = async ({ fechaDesde, fechaHasta, soloConP = true, empre
     };
   });
 
+  const basePuntaAlta = base.filter((row) => esPuntaAlta(row.Cont));
+
   const agrupado = new Map();
-  base.forEach((row) => {
+  basePuntaAlta.forEach((row) => {
     if (!agrupado.has(row.Cont)) {
       agrupado.set(row.Cont, { Cont: row.Cont, CantidadComprobantes: 0, Neto: 0, Impuestos: 0, Total: 0 });
     }
@@ -113,7 +129,7 @@ const getVentasPorCont = async ({ fechaDesde, fechaHasta, soloConP = true, empre
   return {
     totalCount,
     truncated: totalCount > MAX_ROWS,
-    base,
+    base: basePuntaAlta,
     baseColumns: ['Cont', 'Localidad', 'Comprobante', 'DOCDATE', 'Cliente', 'NombreCliente', 'Editado', 'Neto', 'Impuestos', 'Total'],
     rows,
     columns: ['Cont', 'CantidadComprobantes', 'Neto', 'Impuestos', 'Total'],
